@@ -1,5 +1,7 @@
 package com.smarthospital;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -52,5 +54,73 @@ public class HospitalService {
         return getAllDoctors().stream()
                 .sorted(Comparator.comparingDouble(Doctor::consultationFee))
                 .toList();
+    }
+
+    public Optional<Doctor> findDoctorById(int doctorId) {
+        return getAllDoctors().stream()
+                .filter(doctor -> doctor.id() == doctorId)
+                .findFirst();
+    }
+
+    /** Empty means either ID is unknown or the requested doctor slot is already booked. */
+    public Optional<Appointment> bookAppointment(
+            int patientId, int doctorId, LocalDate date, LocalTime time) {
+        Optional<Patient> patient = searchPatientById(patientId);
+        Optional<Doctor> doctor = findDoctorById(doctorId);
+
+        if (patient.isEmpty() || doctor.isEmpty()) {
+            return Optional.empty();
+        }
+
+        boolean slotAlreadyBooked = DataStore.APPOINTMENTS.stream().anyMatch(appointment ->
+                appointment.doctorId() == doctorId
+                        && appointment.date().equals(date)
+                        && appointment.time().equals(time)
+                        && appointment.status() instanceof BookingStatus status
+                        && status == BookingStatus.BOOKED);
+        if (slotAlreadyBooked) {
+            return Optional.empty();
+        }
+
+        Patient selectedPatient = patient.orElseThrow();
+        Doctor selectedDoctor = doctor.orElseThrow();
+        Appointment appointment = new Appointment(
+                DataStore.generateAppointmentId(),
+                selectedPatient.id(), selectedPatient.name(),
+                selectedDoctor.id(), selectedDoctor.name(),
+                date, time, selectedDoctor.consultationFee(), BookingStatus.BOOKED);
+        DataStore.APPOINTMENTS.add(appointment);
+        return Optional.of(appointment);
+    }
+
+    public Optional<Appointment> findAppointmentById(int appointmentId) {
+        return DataStore.APPOINTMENTS.stream()
+                .filter(appointment -> appointment.id() == appointmentId)
+                .findFirst();
+    }
+
+    public List<Appointment> getAllAppointments() {
+        return List.copyOf(DataStore.APPOINTMENTS);
+    }
+
+    public List<Appointment> getAppointmentsForToday() {
+        LocalDate today = LocalDate.now();
+        return DataStore.APPOINTMENTS.stream()
+                .filter(appointment -> appointment.date().equals(today))
+                .toList();
+    }
+
+    /** @return true only when a booked appointment was changed to cancelled. */
+    public boolean cancelAppointment(int appointmentId) {
+        for (int index = 0; index < DataStore.APPOINTMENTS.size(); index++) {
+            Appointment appointment = DataStore.APPOINTMENTS.get(index);
+            if (appointment.id() == appointmentId
+                    && appointment.status() instanceof BookingStatus status
+                    && status == BookingStatus.BOOKED) {
+                DataStore.APPOINTMENTS.set(index, appointment.withStatus(BookingStatus.CANCELLED));
+                return true;
+            }
+        }
+        return false;
     }
 }

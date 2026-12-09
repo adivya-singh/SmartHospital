@@ -25,6 +25,11 @@ public class DataStore {
 
     // Appointments will be used by the later booking and reporting modules.
     public static final List<Appointment> APPOINTMENTS = new ArrayList<>();
+    private static int nextAppointmentId = 5001;
+
+    public static int generateAppointmentId() {
+        return nextAppointmentId++;
+    }
 
     private DataStore() {
         // This class only holds shared data; no DataStore object is needed.
